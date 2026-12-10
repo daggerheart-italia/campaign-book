@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0] - 2026-12-10
+
+- feat: implement prune sync events command and optimize throttling for authentication routes (73f0359)
+- chore(changelog): update entries for version 0.1.22 (e6b499d)
+
 ## [0.1.22] - 2026-11-25
 
 - feat(category-filter): enhance category filter with scroll functionality and responsive design (da81712)

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WikiPage;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
@@ -113,6 +114,8 @@ class CampaignSyncService
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        $this->invalidateStatsCache($campaign);
     }
 
     /**
@@ -267,6 +270,18 @@ class CampaignSyncService
             return ['changes' => [], 'next_cursor' => null, 'has_more' => false, 'reset_required' => true];
         }
 
+        if (
+            $decoded['version'] >= (int) $campaign->sync_version
+            && $decoded['snapshot_version'] === $decoded['version']
+        ) {
+            return [
+                'changes' => [],
+                'next_cursor' => $cursor,
+                'has_more' => false,
+                'reset_required' => false,
+            ];
+        }
+
         $snapshotVersion = $decoded['snapshot_version'];
         if ($decoded['version'] >= $snapshotVersion) {
             $snapshotVersion = (int) $campaign->sync_version;
@@ -353,15 +368,37 @@ class CampaignSyncService
      */
     public function campaignStats(Campaign $campaign): array
     {
+        /** @var array{wiki_count: int, notes_count: int, maps_count: int, users_count: int} $counts */
+        $counts = Cache::remember(
+            $this->statsCacheKey($campaign),
+            now()->addSeconds(60),
+            fn (): array => [
+                'wiki_count' => (int) $campaign->wikiPages()->whereNull('deleted_at')->count(),
+                'notes_count' => (int) $campaign->sessionNotes()->whereNull('deleted_at')->count(),
+                'maps_count' => (int) $campaign->maps()->whereNull('deleted_at')->count(),
+                'users_count' => (int) $campaign->users()->count(),
+            ]
+        );
+
         return [
             'sync_version' => (int) $campaign->sync_version,
             'sync_generation' => (int) $campaign->sync_generation,
-            'wiki_count' => (int) $campaign->wikiPages()->whereNull('deleted_at')->count(),
-            'notes_count' => (int) $campaign->sessionNotes()->whereNull('deleted_at')->count(),
-            'maps_count' => (int) $campaign->maps()->whereNull('deleted_at')->count(),
-            'users_count' => (int) $campaign->users()->count(),
+            'wiki_count' => $counts['wiki_count'],
+            'notes_count' => $counts['notes_count'],
+            'maps_count' => $counts['maps_count'],
+            'users_count' => $counts['users_count'],
             'updated_at' => $campaign->updated_at?->toIso8601String(),
         ];
+    }
+
+    public function invalidateStatsCache(Campaign $campaign): void
+    {
+        Cache::forget($this->statsCacheKey($campaign));
+    }
+
+    private function statsCacheKey(Campaign $campaign): string
+    {
+        return "campaign:{$campaign->getKey()}:sync_stats_counts";
     }
 
     public function decodeCursor(string $cursor, int $campaignId, ?int $mapId = null): array

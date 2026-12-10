@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('maps:prune-chunks')->daily()->onOneServer()->withoutOverlapping();
+Schedule::command('campaigns:prune-sync-events')->daily()->onOneServer()->withoutOverlapping();

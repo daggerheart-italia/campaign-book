@@ -143,16 +143,44 @@ function wikiPageSync(config) {
         lastUpdatedAt: config.updatedAt,
         updatedBy: config.updatedBy,
         hasUpdate: false,
+        backoffUntil: 0,
+        consecutiveErrors: 0,
         init() {
-            this.syncTimer = window.setInterval(() => this.checkForUpdates(), 10000);
+            this.syncTimer = window.setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    this.checkForUpdates();
+                }
+            }, 10000);
+            this.onVisibilityChange = () => {
+                if (document.visibilityState === 'visible') {
+                    this.checkForUpdates();
+                }
+            };
+            document.addEventListener('visibilitychange', this.onVisibilityChange);
         },
         destroy() {
             window.clearInterval(this.syncTimer);
+            if (this.onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this.onVisibilityChange);
+            }
         },
         async checkForUpdates() {
+            if (Date.now() < this.backoffUntil) {
+                return;
+            }
             try {
                 const response = await fetch(config.url, { headers: { 'Accept': 'application/json' } });
-                if (!response.ok) throw new Error(`Sincronizzazione Wiki non riuscita (${response.status}).`);
+                if (response.status === 429 || !response.ok) {
+                    const retryAfter = Number(response.headers.get('Retry-After'));
+                    const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+                        ? retryAfter * 1000
+                        : Math.min(10000 * Math.pow(2, this.consecutiveErrors), 120000);
+                    this.backoffUntil = Date.now() + delayMs;
+                    this.consecutiveErrors = Math.min(this.consecutiveErrors + 1, 5);
+                    return;
+                }
+                this.consecutiveErrors = 0;
+                this.backoffUntil = 0;
                 const data = await response.json();
                 if (data.updated_at && data.updated_at !== this.lastUpdatedAt) {
                     this.updatedBy = data.updated_by?.name || 'Un membro della campagna';
