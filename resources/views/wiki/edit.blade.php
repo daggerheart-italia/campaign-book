@@ -195,7 +195,17 @@ function wikiEditLock(config) {
             this.restoreAutosave();
             this.startAutosave();
             this.acquire();
-            this.pollTimer = window.setInterval(() => this.refreshState(), 10000);
+            this.pollTimer = window.setInterval(() => {
+                if (document.visibilityState === 'visible') {
+                    this.refreshState();
+                }
+            }, 10000);
+            this.onVisibilityChange = () => {
+                if (document.visibilityState === 'visible') {
+                    this.refreshState();
+                }
+            };
+            document.addEventListener('visibilitychange', this.onVisibilityChange);
             this.heartbeatTimer = window.setInterval(() => this.heartbeat(), 30000);
             this.releaseOnExit = () => this.release(true);
             window.addEventListener('pagehide', this.releaseOnExit);
@@ -204,6 +214,10 @@ function wikiEditLock(config) {
             if (this.pollTimer) {
                 window.clearInterval(this.pollTimer);
                 this.pollTimer = null;
+            }
+            if (this.onVisibilityChange) {
+                document.removeEventListener('visibilitychange', this.onVisibilityChange);
+                this.onVisibilityChange = null;
             }
             if (this.heartbeatTimer) {
                 window.clearInterval(this.heartbeatTimer);

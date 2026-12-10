@@ -40,9 +40,97 @@ export function createCampaignSyncManager(config) {
         syncing: false,
         timer: null,
         entities: {},
+        consecutiveErrors: 0,
+        backoffUntil: 0,
+        channel: null,
+        lastSharedSyncAt: {},
 
         init() {
             self.cursors = { ...self.initialCursors };
+            self.initBroadcastChannel();
+        },
+
+        initBroadcastChannel() {
+            if (typeof BroadcastChannel === 'undefined' || !self.campaignId) {
+                return;
+            }
+            self.channel = new BroadcastChannel(`campaign-sync:${self.campaignId}`);
+            self.channel.onmessage = (event) => {
+                const msg = event.data;
+                if (!msg || msg.type !== 'delta') {
+                    return;
+                }
+                self.lastSharedSyncAt[msg.scopeKey] = msg.timestamp || Date.now();
+                const entity = self.entities[msg.entityType];
+                if (Array.isArray(msg.changes) && entity && entity.applyChange) {
+                    for (const change of msg.changes) {
+                        entity.applyChange(change);
+                    }
+                }
+                if (msg.nextCursor && msg.scopeKey === self.syncScopeKey(msg.entityType)) {
+                    self.cursors[msg.entityType] = msg.nextCursor;
+                }
+                if (msg.campaignStats) {
+                    self.updateCampaignStats(msg.campaignStats);
+                }
+            };
+        },
+
+        syncScopeKey(entityType) {
+            if (entityType === 'pin') {
+                return `pin:${self.snapshotUrls.pin || ''}`;
+            }
+            return entityType;
+        },
+
+        wasRecentlySyncedBySibling(entityType) {
+            const key = self.syncScopeKey(entityType);
+            const lastAt = self.lastSharedSyncAt[key] || 0;
+            const interval = self.isVisible
+                ? self.pollIntervalActiveMs
+                : self.pollIntervalInactiveMs;
+            return Date.now() - lastAt < interval * 0.8;
+        },
+
+        broadcastDelta(entityType, changes, nextCursor, campaignStats) {
+            const scopeKey = self.syncScopeKey(entityType);
+            const timestamp = Date.now();
+            self.lastSharedSyncAt[scopeKey] = timestamp;
+            if (self.channel) {
+                self.channel.postMessage({
+                    type: 'delta',
+                    scopeKey,
+                    entityType,
+                    changes,
+                    nextCursor,
+                    campaignStats,
+                    timestamp,
+                });
+            }
+        },
+
+        applyBackoff(response = null) {
+            let delayMs = 0;
+            if (response && response.status === 429) {
+                const retryAfter = Number(response.headers?.get('Retry-After'));
+                if (Number.isFinite(retryAfter) && retryAfter > 0) {
+                    delayMs = retryAfter * 1000;
+                }
+            }
+            if (delayMs <= 0) {
+                delayMs = Math.min(
+                    self.pollIntervalActiveMs * Math.pow(2, self.consecutiveErrors),
+                    120000
+                );
+            }
+            const jitter = Math.floor(Math.random() * Math.min(delayMs * 0.2, 5000));
+            self.backoffUntil = Date.now() + delayMs + jitter;
+            self.consecutiveErrors = Math.min(self.consecutiveErrors + 1, 6);
+        },
+
+        resetBackoff() {
+            self.consecutiveErrors = 0;
+            self.backoffUntil = 0;
         },
 
         registerEntity(entityType, handlers) {
@@ -111,21 +199,24 @@ export function createCampaignSyncManager(config) {
         },
 
         poll() {
-            if (self.syncing) {
+            if (self.syncing || Date.now() < self.backoffUntil) {
                 return;
             }
             if (self.activeEntity) {
+                if (self.wasRecentlySyncedBySibling(self.activeEntity)) {
+                    return;
+                }
                 self.syncActiveEntity();
                 return;
             }
             // If no active entity, still try to sync maps if registered
-            if (self.entities['map']) {
+            if (self.entities['map'] && !self.wasRecentlySyncedBySibling('map')) {
                 self.syncMapsOnly();
             }
         },
 
         async syncMapsOnly() {
-            if (self.syncing || !self.entities['map']) {
+            if (self.syncing || !self.entities['map'] || Date.now() < self.backoffUntil) {
                 return;
             }
             self.syncing = true;
@@ -134,6 +225,7 @@ export function createCampaignSyncManager(config) {
                 let mapHasMore = true;
                 let mapPages = 0;
                 let mapData = null;
+                const collectedChanges = [];
                 while (mapHasMore && mapPages < 5) {
                     mapPages++;
                     const mapUrl = new URL(self.syncDeltaUrl, window.location.origin);
@@ -142,7 +234,11 @@ export function createCampaignSyncManager(config) {
                         mapUrl.searchParams.set('cursor', mapCursor);
                     }
                     const mapResp = await fetch(mapUrl, { headers: { Accept: 'application/json' } });
-                    if (!mapResp.ok) break;
+                    if (!mapResp.ok) {
+                        self.applyBackoff(mapResp);
+                        break;
+                    }
+                    self.resetBackoff();
                     mapData = await mapResp.json();
                     if (mapData.reset_required) {
                         await self.handleReset();
@@ -151,6 +247,7 @@ export function createCampaignSyncManager(config) {
                     const mapChanges = mapData.changes || [];
                     const mapEntity = self.entities['map'];
                     for (const change of mapChanges) {
+                        collectedChanges.push(change);
                         if (mapEntity && mapEntity.applyChange) {
                             mapEntity.applyChange(change);
                         }
@@ -159,17 +256,21 @@ export function createCampaignSyncManager(config) {
                     mapCursor = self.cursors['map'];
                     mapHasMore = !!mapData.has_more;
                 }
+                if (mapData && !mapData.reset_required) {
+                    self.broadcastDelta('map', collectedChanges, self.cursors['map'], mapData.campaign_stats || null);
+                }
                 if (mapData && mapData.campaign_stats) {
                     self.updateCampaignStats(mapData.campaign_stats);
                 }
             } catch (e) {
+                self.applyBackoff();
             } finally {
                 self.syncing = false;
             }
         },
 
         async syncActiveEntity() {
-            if (self.syncing || !self.activeEntity) {
+            if (self.syncing || !self.activeEntity || Date.now() < self.backoffUntil) {
                 return;
             }
 
@@ -182,6 +283,7 @@ export function createCampaignSyncManager(config) {
                 let cursor = self.cursors[entityType] || null;
                 let hasMore = true;
                 let pagesProcessed = 0;
+                const collectedChanges = [];
 
 
                 while (hasMore && pagesProcessed < 5) {
@@ -199,11 +301,13 @@ export function createCampaignSyncManager(config) {
                     });
 
                     if (!response.ok) {
+                        self.applyBackoff(response);
                         throw new Error(
                             `Sincronizzazione ${entityType} non riuscita (${response.status}).`
                         );
                     }
 
+                    self.resetBackoff();
                     data = await response.json();
 
 
@@ -215,6 +319,7 @@ export function createCampaignSyncManager(config) {
                     const changes = data.changes || [];
                     const entity = self.entities[entityType];
                     for (const change of changes) {
+                        collectedChanges.push(change);
                         if (entity && entity.applyChange) {
                             entity.applyChange(change);
                         }
@@ -223,6 +328,10 @@ export function createCampaignSyncManager(config) {
                     self.cursors[entityType] = data.next_cursor ?? cursor;
                     cursor = self.cursors[entityType];
                     hasMore = !!data.has_more;
+                }
+
+                if (data && !generationChanged) {
+                    self.broadcastDelta(entityType, collectedChanges, self.cursors[entityType], data.campaign_stats || null);
                 }
 
                 // Also sync maps when on map tab (pins) to keep map list up to date
@@ -240,7 +349,10 @@ export function createCampaignSyncManager(config) {
                                 mapUrl.searchParams.set('cursor', mapCursor);
                             }
                             const mapResp = await fetch(mapUrl, { headers: { Accept: 'application/json' } });
-                            if (!mapResp.ok) break;
+                            if (!mapResp.ok) {
+                                self.applyBackoff(mapResp);
+                                break;
+                            }
                             mapData = await mapResp.json();
                             if (mapData.reset_required) {
                                 generationChanged = true;
@@ -273,6 +385,9 @@ export function createCampaignSyncManager(config) {
                     // try to get stats
                 }
             } catch (error) {
+                if (Date.now() >= self.backoffUntil) {
+                    self.applyBackoff();
+                }
             } finally {
                 self.syncing = false;
             }
