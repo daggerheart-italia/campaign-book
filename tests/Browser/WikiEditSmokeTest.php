@@ -66,6 +66,8 @@ it('salva la bozza della pagina wiki, la ripristina e la elimina dopo il salvata
     expect($page->script($values))->toBe(['Titolo in bozza', 'Testo in bozza.']);
 
     $page->press('Salva Nuova Revisione')->assertSee('Torna alla Wiki');
+    // Lo script che elimina la bozza è in fondo alla pagina
+    $page->script('() => document.readyState === "complete" || new Promise(resolve => window.addEventListener("load", () => resolve(true)))');
     expect($wiki->fresh()->content)->toBe('Testo in bozza.')
         ->and($page->script($readDraft))->toBeNull();
 });
