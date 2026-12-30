@@ -375,7 +375,7 @@
                     <x-app-icon name="image" class="w-6 h-6" />
                 </div>
                 <h3 class="font-['Cinzel'] text-xl font-bold text-white mb-1">Carica Mappa di Gioco</h3>
-                <p class="text-xs text-slate-400">Carica una mappa geografica, mappa regionale o piantina di un dungeon (PNG, JPG, WebP fino a 50MB).</p>
+                <p class="text-xs text-slate-400">Carica una mappa geografica, mappa regionale o piantina di un dungeon (PNG, JPG, WebP fino a 50MB). Le immagini più grandi di {{ config('maps.max_dimension') }} pixel vengono ridotte.</p>
             </div>
 
             <form @submit.prevent="uploadMap($event.target)" class="space-y-4">

@@ -6,6 +6,7 @@ use App\Models\Campaign;
 use App\Models\CampaignMap;
 use App\Models\MapPin;
 use App\Services\CampaignSyncService;
+use App\Services\MapImageOptimizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,7 +53,7 @@ class CampaignMapController extends Controller
     /**
      * Assemble the uploaded chunks and store the new custom campaign map image.
      */
-    public function store(Request $request, Campaign $campaign, CampaignSyncService $sync)
+    public function store(Request $request, Campaign $campaign, CampaignSyncService $sync, MapImageOptimizer $optimizer)
     {
         $this->authorize('update', $campaign);
 
@@ -77,11 +78,17 @@ class CampaignMapController extends Controller
                 ]);
             }
 
-            $this->ensureWithinStorageQuota($this->storedBytes() + $file->getSize());
-
             Validator::make(['image' => $file], [
                 'image' => 'required|image|mimes:jpeg,png,jpg,webp,gif',
             ])->validate();
+
+            $optimizedPath = $optimizer->optimize($file->getRealPath(), $disk->path($directory.'/optimized'));
+
+            if ($optimizedPath !== null) {
+                $file = new UploadedFile($optimizedPath, 'map', null, null, true);
+            }
+
+            $this->ensureWithinStorageQuota($this->storedBytes() + $file->getSize());
 
             $path = Storage::disk('public')->putFile('maps', $file);
 
