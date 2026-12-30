@@ -7,10 +7,14 @@ use Illuminate\Auth\Passwords\CanResetPassword;
 use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
+/**
+ * @property-read (Pivot&object{role: string})|null $pivot Set when loaded through Campaign::users()
+ */
 class User extends Authenticatable implements CanResetPasswordContract
 {
     /** @use HasFactory<UserFactory> */
@@ -52,6 +56,8 @@ class User extends Authenticatable implements CanResetPasswordContract
 
     /**
      * Campaigns this user belongs to (GM or player).
+     *
+     * @return BelongsToMany<Campaign, $this>
      */
     public function campaigns(): BelongsToMany
     {

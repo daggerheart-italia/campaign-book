@@ -132,7 +132,7 @@ class CampaignController extends Controller
 
             if (isset($errors['public_slug'])) {
                 $suggestions = [];
-                $fallbackBase = $baseSlug && $baseSlug !== '' ? $baseSlug : Str::slug($campaign->name);
+                $fallbackBase = $baseSlug ?: Str::slug($campaign->name);
 
                 if ($fallbackBase !== '') {
                     $suggestions = $this->suggestPublicSlugs($fallbackBase, $campaign->id, 3);
@@ -261,7 +261,7 @@ class CampaignController extends Controller
             'is_pinned' => $note->is_pinned,
             'content' => $note->content,
             'content_html' => $campaign->renderMarkdown($note->content),
-            'author_name' => $note->user?->name ?? 'Autore sconosciuto',
+            'author_name' => $note->user->name ?? 'Autore sconosciuto',
             'created_at' => $note->created_at?->toIso8601String(),
             'sync_version' => $note->sync_version,
         ])->all();

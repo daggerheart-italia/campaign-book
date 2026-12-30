@@ -33,36 +33,43 @@ class WikiPage extends Model
         });
     }
 
+    /** @return BelongsTo<Campaign, $this> */
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
     }
 
+    /** @return BelongsTo<WikiPage, $this> */
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');
     }
 
+    /** @return HasMany<WikiPage, $this> */
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function editor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
     }
 
+    /** @return HasMany<WikiPageRevision, $this> */
     public function revisions(): HasMany
     {
         return $this->hasMany(WikiPageRevision::class)->orderBy('created_at', 'desc');
     }
 
+    /** @return HasMany<MapPin, $this> */
     public function mapPins(): HasMany
     {
         return $this->hasMany(MapPin::class);

@@ -101,7 +101,7 @@ class CampaignMapController extends Controller
             $isFirst = ! $campaign->maps()->exists();
 
             $map = $campaign->maps()->create([
-                'created_by' => $request->user()?->id ?? Auth::id(),
+                'created_by' => Auth::id(),
                 'title' => $validated['title'],
                 'image_path' => $path,
                 'width' => $dimensions ? $dimensions[0] : null,

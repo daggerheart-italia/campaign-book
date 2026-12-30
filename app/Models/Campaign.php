@@ -59,21 +59,25 @@ class Campaign extends Model
         ]);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withPivot('role')->withTimestamps();
     }
 
+    /** @return HasMany<CampaignMap, $this> */
     public function maps(): HasMany
     {
         return $this->hasMany(CampaignMap::class);
     }
 
+    /** @return HasMany<WikiPage, $this> */
     public function wikiPages(): HasMany
     {
         return $this->hasMany(WikiPage::class);
@@ -137,6 +141,7 @@ class Campaign extends Model
         return $this->public_slug !== null && $this->public_slug !== '';
     }
 
+    /** @return HasMany<MapPin, $this> */
     public function mapPins(): HasMany
     {
         return $this->hasMany(MapPin::class);
@@ -194,6 +199,7 @@ class Campaign extends Model
         return Str::limit(trim($text), $limit);
     }
 
+    /** @return HasMany<SessionNote, $this> */
     public function sessionNotes(): HasMany
     {
         return $this->hasMany(SessionNote::class)->orderBy('is_pinned', 'desc')->orderBy('created_at', 'desc');

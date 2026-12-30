@@ -7,9 +7,9 @@ use App\Models\WikiPage;
 use App\Models\WikiPageRevision;
 use App\Services\CampaignSyncService;
 use App\Services\WikiEditLockService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -316,6 +316,7 @@ class WikiController extends Controller
         return response()->json($sync->snapshot($campaign, 'wiki', $validated['cursor'] ?? null));
     }
 
+    /** @return Collection<int, WikiPage> */
     private function availableParentPages(Campaign $campaign, ?WikiPage $wiki = null): Collection
     {
         $pages = $campaign->wikiPages()

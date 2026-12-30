@@ -43,21 +43,25 @@ class CampaignMap extends Model
         return Storage::url($this->image_path);
     }
 
+    /** @return BelongsTo<Campaign, $this> */
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function editor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
     }
 
+    /** @return HasMany<MapPin, $this> */
     public function pins(): HasMany
     {
         return $this->hasMany(MapPin::class, 'campaign_map_id');

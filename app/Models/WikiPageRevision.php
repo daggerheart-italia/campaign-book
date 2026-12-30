@@ -19,11 +19,13 @@ class WikiPageRevision extends Model
         'summary',
     ];
 
+    /** @return BelongsTo<WikiPage, $this> */
     public function wikiPage(): BelongsTo
     {
         return $this->belongsTo(WikiPage::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
