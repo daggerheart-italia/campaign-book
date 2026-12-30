@@ -29,12 +29,12 @@
 
                     <!-- User Profile / Logout -->
                     <div class="flex items-center gap-3" x-data="{ open: false }">
-                        <div class="flex items-center gap-2">
+                        <a href="{{ route('profile.edit') }}" title="Il tuo account" class="flex items-center gap-2 rounded-lg hover:opacity-80 transition-opacity">
                             <div class="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500/30 to-purple-500/30 border border-white/20 flex items-center justify-center text-xs font-bold text-amber-300 uppercase">
-                                {{ substr(Auth::user()->name, 0, 2) }}
+                                {{ mb_substr(Auth::user()->name, 0, 2) }}
                             </div>
                             <span class="text-sm font-medium text-slate-200">{{ Auth::user()->name }}</span>
-                        </div>
+                        </a>
 
                         <form method="POST" action="{{ route('logout') }}" class="inline">
                             @csrf
@@ -74,7 +74,7 @@
              x-cloak>
             <div class="flex items-center gap-3 pb-3 border-b border-white/10">
                 <div class="w-10 h-10 rounded-full bg-gradient-to-br from-amber-500/30 to-purple-500/30 border border-white/20 flex items-center justify-center font-bold text-amber-300 text-sm">
-                    {{ substr(Auth::user()->name, 0, 2) }}
+                    {{ mb_substr(Auth::user()->name, 0, 2) }}
                 </div>
                 <div>
                     <div class="text-sm font-semibold text-white">{{ Auth::user()->name }}</div>
@@ -88,6 +88,9 @@
                 </a>
                 <a href="{{ route('campaigns.create') }}" @click="mobileMenuOpen = false" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-amber-300 hover:bg-amber-500/10">
                     <x-icon-label icon="plus" label="Crea Nuova Campagna" showOnMobile="true" />
+                </a>
+                <a href="{{ route('profile.edit') }}" @click="mobileMenuOpen = false" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/10">
+                    <x-icon-label icon="user-round" label="Il tuo account" showOnMobile="true" />
                 </a>
             </div>
 

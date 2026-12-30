@@ -22,7 +22,9 @@ x-data="{
                 this.sortNotes();
             },
             sortNotes() {
-                this.notes.sort((a, b) => new Date(b.session_date || b.created_at) - new Date(a.session_date || a.created_at));
+                this.notes.sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned)
+                    || new Date(b.session_date || b.created_at) - new Date(a.session_date || a.created_at)
+                    || b.id - a.id);
             },
             init() {
                 try {
@@ -75,7 +77,7 @@ x-data="{
         </div>
 
         <div x-show="composerOpen" x-transition class="mt-4 pt-4 border-t border-white/[0.08]" x-cloak>
-            <form method="POST" action="{{ route('notes.store', $campaign) }}" class="space-y-3" x-data="noteComposerAutosave({ campaignId: {{ $campaign->id }} })" x-init="init()" @submit="clearDraft()">
+            <form method="POST" action="{{ route('notes.store', $campaign) }}" class="space-y-3" x-data="noteComposerAutosave({ campaignId: {{ $campaign->id }} })" @submit="if (noteTooLong(content)) { $event.preventDefault(); autosaveStatus = noteTooLongMessage; } else { saveDraft(); }">
                 @csrf
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -98,7 +100,10 @@ x-data="{
                         </label>
                         <span class="text-xs text-slate-400" x-text="autosaveStatus"></span>
                     
-                    <button type="submit" class="btn-primary text-xs py-2 px-4"><x-icon-label icon="check" label="Salva Nota" showOnMobile="true" /></button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" x-show="hasText" x-cloak @click="discardDraft()" class="btn-secondary text-xs py-2 px-3"><x-icon-label icon="x" label="Scarta bozza" showOnMobile="true" /></button>
+                        <button type="submit" class="btn-primary text-xs py-2 px-4"><x-icon-label icon="check" label="Salva Nota" showOnMobile="true" /></button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -151,6 +156,7 @@ x-data="{
                         <button @click="editingNote = { ...note }; editModalOpen = true" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5">
                             <x-icon-label icon="pencil" label="Modifica Nota" />
                         </button>
+                        @if($isGm)
                         <form method="POST" :action="`/campaigns/${campaignId}/notes/${note.id}`" onsubmit="return confirm('Spostare questa nota nel cestino?')" class="inline">
                             @csrf
                             @method('DELETE')
@@ -158,6 +164,7 @@ x-data="{
                                 <x-icon-label icon="trash-2" label="Elimina" />
                             </button>
                         </form>
+                        @endif
                     </div>
                 </div>
                 <div class="flex items-center gap-3 text-[11px] text-slate-400 mb-3 pb-2 border-b border-white/[0.05]">
@@ -182,7 +189,7 @@ x-data="{
                 <x-app-icon name="x" class="w-5 h-5" />
             </button>
             <h3 class="font-['Cinzel'] text-lg font-bold text-white mb-4">Modifica Nota di Sessione</h3>
-            <form :action="`/campaigns/${campaignId}/notes/${editingNote.id}`" method="POST" class="space-y-3" x-data="{ lastSaved: '' }" @submit="lastSaved = 'Salvataggio...'">
+            <form :action="`/campaigns/${campaignId}/notes/${editingNote.id}`" method="POST" class="space-y-3" x-data="{ lastSaved: '' }" @submit="if (noteTooLong(editingNote.content)) { $event.preventDefault(); lastSaved = noteTooLongMessage; } else { lastSaved = 'Salvataggio...'; }">
                 @csrf
                 @method('PUT')
                 <div>
@@ -214,6 +221,13 @@ x-data="{
 </div>
 
 <script>
+// Controllo anticipato: se il server rifiutasse la nota, il testo andrebbe perso.
+const noteMaxLength = {{ \App\Models\Campaign::MAX_CONTENT_LENGTH }};
+const noteTooLongMessage = `Nota troppo lunga: massimo ${noteMaxLength.toLocaleString('it-IT')} caratteri.`;
+function noteTooLong(content) {
+    // I form inviano ogni a capo come due caratteri.
+    return (content || '').replace(/\r?\n/g, '\r\n').length > noteMaxLength;
+}
 function noteComposerAutosave(config) {
     return {
         autosaveKey: `note-composer-autosave:${config.campaignId}`,
@@ -231,46 +245,64 @@ function noteComposerAutosave(config) {
             if (this.autosaveTimer) window.clearInterval(this.autosaveTimer);
             if (this.timer) window.clearTimeout(this.timer);
         },
+        get hasText() {
+            return this.title.trim() !== '' || this.content.trim() !== '';
+        },
         scheduleSave() {
             if (this.timer) window.clearTimeout(this.timer);
             this.timer = window.setTimeout(() => this.saveDraft(), 800);
         },
         saveDraft() {
             try {
-                const payload = {
+                if (!this.hasText) {
+                    localStorage.removeItem(this.autosaveKey);
+                    return;
+                }
+                localStorage.setItem(this.autosaveKey, JSON.stringify({
                     title: this.title,
                     session_date: this.sessionDate,
                     content: this.content,
                     is_pinned: this.isPinned,
-                    saved_at: new Date().toISOString(),
-                };
-                localStorage.setItem(this.autosaveKey, JSON.stringify(payload));
+                }));
                 const time = new Date().toLocaleTimeString('it-IT');
                 this.autosaveStatus = `Bozza salvata automaticamente alle ${time}`;
             } catch (e) {
                 this.autosaveStatus = 'Salvataggio automatico locale non riuscito';
             }
         },
+        // La bozza resta finché la nota non risulta pubblicata, così un invio fallito non perde il testo.
+        isPublished(draft) {
+            const normalize = value => (value || '').replace(/\r\n/g, '\n').trim();
+            return (this.notes || []).some(note => normalize(note.content) === normalize(draft.content)
+                && (!normalize(draft.title) || normalize(note.title) === normalize(draft.title)));
+        },
         restoreDraft() {
             try {
-                const raw = localStorage.getItem(this.autosaveKey);
-                if (!raw) return;
-                const payload = JSON.parse(raw);
-                if (!payload) return;
-                if ((payload.title && payload.title.trim() !== '') || (payload.content && payload.content.trim() !== '')) {
-                    if (window.confirm('È stata trovata una bozza locale non salvata per una nuova nota di sessione. Vuoi ripristinarla?')) {
-                        this.title = payload.title || '';
-                        this.sessionDate = payload.session_date || new Date().toISOString().slice(0,10);
-                        this.content = payload.content || '';
-                        this.isPinned = !!payload.is_pinned;
-                        this.autosaveStatus = 'Bozza locale ripristinata';
-                    }
+                const draft = JSON.parse(localStorage.getItem(this.autosaveKey));
+                if (!draft) return;
+                if (this.isPublished(draft)) {
+                    localStorage.removeItem(this.autosaveKey);
+                    return;
+                }
+                this.title = draft.title || '';
+                this.sessionDate = draft.session_date || this.sessionDate;
+                this.content = draft.content || '';
+                this.isPinned = !!draft.is_pinned;
+                if (this.hasText) {
+                    this.composerOpen = true;
+                    this.autosaveStatus = 'Bozza locale ripristinata';
                 }
             } catch (e) {
+                // Una bozza illeggibile non deve impedire di scrivere una nota.
             }
         },
-        clearDraft() {
-            try { localStorage.removeItem(this.autosaveKey); } catch (e) {}
+        discardDraft() {
+            if (!window.confirm('Eliminare la bozza di questa nota?')) return;
+            this.title = '';
+            this.content = '';
+            this.isPinned = false;
+            this.saveDraft();
+            this.autosaveStatus = 'Bozza eliminata';
         },
     };
 }

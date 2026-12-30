@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -131,7 +132,7 @@ class CampaignController extends Controller
 
             if (isset($errors['public_slug'])) {
                 $suggestions = [];
-                $fallbackBase = $baseSlug && $baseSlug !== '' ? $baseSlug : Str::slug($campaign->name);
+                $fallbackBase = $baseSlug ?: Str::slug($campaign->name);
 
                 if ($fallbackBase !== '') {
                     $suggestions = $this->suggestPublicSlugs($fallbackBase, $campaign->id, 3);
@@ -260,7 +261,7 @@ class CampaignController extends Controller
             'is_pinned' => $note->is_pinned,
             'content' => $note->content,
             'content_html' => $campaign->renderMarkdown($note->content),
-            'author_name' => $note->user?->name ?? 'Autore sconosciuto',
+            'author_name' => $note->user->name ?? 'Autore sconosciuto',
             'created_at' => $note->created_at?->toIso8601String(),
             'sync_version' => $note->sync_version,
         ])->all();
@@ -371,6 +372,12 @@ class CampaignController extends Controller
         }
 
         $user = Auth::user();
+
+        if ($campaign->isMember($user)) {
+            return redirect()->route('campaigns.show', $campaign)
+                ->with('success', "Fai già parte di \"{$campaign->name}\": il tuo ruolo non è cambiato.");
+        }
+
         $role = ($code === $campaign->invite_code_gm) ? 'gm' : 'player';
 
         $campaign->users()->syncWithoutDetaching([
@@ -416,9 +423,42 @@ class CampaignController extends Controller
             return back()->with('error', 'Non puoi rimuovere il proprietario della campagna.');
         }
 
-        $campaign->users()->detach($userId);
+        DB::transaction(function () use ($campaign, $userId): void {
+            if ($campaign->users()->detach($userId) > 0) {
+                $campaign->regenerateInviteCodes();
+            }
+        });
 
-        return back()->with('success', 'Membro rimosso dalla campagna.');
+        return back()->with('success', 'Membro rimosso dalla campagna. I link di invito sono stati rigenerati: quelli condivisi in precedenza non sono più validi.');
+    }
+
+    /**
+     * Leave a campaign the current user does not own.
+     */
+    public function leave(Campaign $campaign)
+    {
+        $this->authorize('view', $campaign);
+
+        if ($campaign->owner_id === Auth::id()) {
+            return back()->with('error', 'Il proprietario non può abbandonare la propria campagna.');
+        }
+
+        $campaign->users()->detach(Auth::id());
+
+        return redirect()->route('campaigns.index')
+            ->with('success', "Hai abbandonato la campagna \"{$campaign->name}\".");
+    }
+
+    /**
+     * Regenerate the invite codes, revoking the links already shared (GM only).
+     */
+    public function regenerateInvites(Campaign $campaign)
+    {
+        $this->authorize('manageMembers', $campaign);
+
+        $campaign->regenerateInviteCodes();
+
+        return back()->with('success', 'Link di invito rigenerati: quelli condivisi in precedenza non sono più validi.');
     }
 
     /**
@@ -427,6 +467,8 @@ class CampaignController extends Controller
     public function emptyTrash(Campaign $campaign)
     {
         $this->authorize('manageTrash', $campaign);
+
+        $imagePaths = CampaignMap::onlyTrashed()->where('campaign_id', $campaign->id)->pluck('image_path');
 
         DB::transaction(function () use ($campaign): void {
             WikiPage::onlyTrashed()->where('campaign_id', $campaign->id)->forceDelete();
@@ -440,7 +482,43 @@ class CampaignController extends Controller
             ]);
         });
 
+        $this->deleteUnusedMapImages($imagePaths);
+
         return back()->with('success', 'Cestino svuotato definitivamente.');
+    }
+
+    /**
+     * Permanently delete the campaign with all its contents (owner only).
+     */
+    public function destroy(Request $request, Campaign $campaign)
+    {
+        $this->authorize('destroyCampaign', $campaign);
+
+        $request->validate(
+            ['confirm_name' => ['required', 'string', Rule::in([$campaign->name])]],
+            ['confirm_name.*' => 'Per eliminare la campagna scrivi il suo nome esatto.']
+        );
+
+        $imagePaths = CampaignMap::withTrashed()->where('campaign_id', $campaign->id)->pluck('image_path');
+        $campaign->forceDelete();
+        $this->deleteUnusedMapImages($imagePaths);
+
+        return redirect()->route('campaigns.index')
+            ->with('success', "La campagna \"{$campaign->name}\" è stata eliminata definitivamente.");
+    }
+
+    /**
+     * Delete the given map images from storage, except those still used by a map.
+     *
+     * @param  Collection<int, string>  $imagePaths
+     */
+    private function deleteUnusedMapImages(Collection $imagePaths): void
+    {
+        $pathsStillInUse = CampaignMap::withTrashed()->whereIn('image_path', $imagePaths)->pluck('image_path');
+
+        Storage::disk('public')->delete(
+            $imagePaths->diff($pathsStillInUse)->reject(fn (string $path): bool => Str::isUrl($path))->values()->all()
+        );
     }
 
     /**

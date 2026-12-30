@@ -67,6 +67,13 @@
             </div>
         </div>
     </div>
+    <form method="POST" action="{{ route('campaigns.regenerateInvites', $campaign) }}" onsubmit="return confirm('Rigenerare i link di invito? Quelli già condivisi smetteranno di funzionare.')" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        @csrf
+        <p class="text-xs text-slate-400">Rigenera i link per revocare quelli già condivisi. Succede in automatico quando rimuovi un membro.</p>
+        <button type="submit" class="btn-secondary text-xs py-2 px-3 shrink-0">
+            <x-icon-label icon="refresh-cw" label="Rigenera link di invito" showOnMobile="true" />
+        </button>
+    </form>
     @endif
 
     <!-- Members Roster -->
@@ -85,7 +92,7 @@
                 <div class="py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-purple-500/20 border border-white/10 flex items-center justify-center font-bold text-amber-300 text-sm shrink-0">
-                            {{ substr($member->name, 0, 2) }}
+                            {{ mb_substr($member->name, 0, 2) }}
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
@@ -113,7 +120,7 @@
                             </form>
 
                             <!-- Remove member form -->
-                            <form method="POST" action="{{ route('campaigns.removeMember', [$campaign, $member->id]) }}" onsubmit="return confirm('Rimuovere questo membro dalla campagna?')" class="inline">
+                            <form method="POST" action="{{ route('campaigns.removeMember', [$campaign, $member->id]) }}" onsubmit="return confirm('Rimuovere questo membro dalla campagna? I link di invito già condivisi smetteranno di funzionare.')" class="inline">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="p-1.5 sm:px-3 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10">
@@ -130,6 +137,15 @@
                 </div>
             @endforeach
         </div>
+
+        @if($campaign->owner_id !== auth()->id())
+            <form method="POST" action="{{ route('campaigns.leave', $campaign) }}" onsubmit="return confirm('Abbandonare questa campagna? Per rientrare servirà un nuovo invito.')" class="mt-4 pt-4 border-t border-white/[0.06] flex justify-end">
+                @csrf
+                <button type="submit" class="btn-danger text-xs py-2 px-3">
+                    <x-icon-label icon="log-out" label="Abbandona campagna" showOnMobile="true" />
+                </button>
+            </form>
+        @endif
     </div>
 
 </div>

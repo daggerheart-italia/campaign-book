@@ -39,26 +39,31 @@ class MapPin extends Model
         ];
     }
 
+    /** @return BelongsTo<Campaign, $this> */
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
     }
 
+    /** @return BelongsTo<CampaignMap, $this> */
     public function campaignMap(): BelongsTo
     {
         return $this->belongsTo(CampaignMap::class, 'campaign_map_id');
     }
 
+    /** @return BelongsTo<WikiPage, $this> */
     public function wikiPage(): BelongsTo
     {
         return $this->belongsTo(WikiPage::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function editor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');

@@ -26,9 +26,11 @@
             </div>
 
             <div class="flex items-center gap-2">
+                @if($isGm)
                 <a :href="page.revisions_url" class="text-slate-400 hover:text-slate-200 text-[11px] flex min-h-11 items-center gap-1" title="Cronologia Revisioni">
                     <x-icon-label icon="clock-3" label="Revisioni" hideOnDesktop="true" />
                 </a>
+                @endif
                 <a :href="page.edit_url" class="btn-secondary !p-1.5 sm:!px-3 !rounded-lg text-slate-300 hover:text-amber-400">
                     <x-icon-label icon="pencil" label="Modifica" hideOnDesktop="true" />
                 </a>

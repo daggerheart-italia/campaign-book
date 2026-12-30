@@ -56,12 +56,10 @@ class CampaignSyncService
                 'is_pinned' => $entity->is_pinned,
                 'content' => $entity->content,
                 'content_html' => $campaign->renderMarkdown($entity->content),
-                'author_name' => $entity->user?->name,
+                'author_name' => $entity->user->name ?? 'Autore sconosciuto',
                 'created_at' => $entity->created_at?->toIso8601String(),
                 'updated_at' => $entity->updated_at?->toIso8601String(),
-                'updated_by' => $user
-                    ? ['id' => $user->id, 'name' => $user->name]
-                    : ($entity->user ? ['id' => $entity->user->id, 'name' => $entity->user->name] : null),
+                'updated_by' => ['id' => $user->id, 'name' => $user->name],
                 'sync_version' => $version,
                 'deleted' => $deleted,
             ];
@@ -78,7 +76,7 @@ class CampaignSyncService
                 'excerpt' => Campaign::excerpt($entity->content),
                 'created_at' => $entity->created_at?->toIso8601String(),
                 'updated_at' => $entity->updated_at?->toIso8601String(),
-                'updated_by' => $user ? ['id' => $user->id, 'name' => $user->name] : ($entity->editor ? ['id' => $entity->editor->id, 'name' => $entity->editor->name] : null),
+                'updated_by' => ['id' => $user->id, 'name' => $user->name],
                 'url' => route('wiki.show', [$campaign, $entity]),
                 'edit_url' => route('wiki.edit', [$campaign, $entity]),
                 'revisions_url' => route('wiki.revisions', [$campaign, $entity]),
@@ -94,7 +92,7 @@ class CampaignSyncService
                 'pins_count' => $entity->pins()->count(),
                 'created_at' => $entity->created_at?->toIso8601String(),
                 'updated_at' => $entity->updated_at?->toIso8601String(),
-                'updated_by' => $user ? ['id' => $user->id, 'name' => $user->name] : null,
+                'updated_by' => ['id' => $user->id, 'name' => $user->name],
                 'sync_version' => $version,
                 'deleted' => $deleted,
             ];
@@ -151,11 +149,10 @@ class CampaignSyncService
             'pin' => $campaign->mapPins()->with(['wikiPage', 'editor']),
             'wiki' => $campaign->wikiPages()->with(['editor']),
             'map' => $campaign->maps()->withCount('pins'),
-            default => abort(422, 'Il tipo di snapshot non è valido.'),
         };
         $query->where('sync_version', '<=', $snapshotVersion)
             ->where('id', '>', $lastId)
-            ->orderBy('id');
+            ->reorder('id');
 
         if ($entityType === 'pin' && $mapId !== null) {
             $query->where('campaign_map_id', $mapId);
@@ -177,7 +174,7 @@ class CampaignSyncService
                     'is_pinned' => $entity->is_pinned,
                     'content' => $entity->content,
                     'content_html' => $campaign->renderMarkdown($entity->content),
-                    'author_name' => $entity->user?->name ?? 'Autore sconosciuto',
+                    'author_name' => $entity->user->name ?? 'Autore sconosciuto',
                     'created_at' => $entity->created_at?->toIso8601String(),
                     'updated_at' => $entity->updated_at?->toIso8601String(),
                     'updated_by' => $entity->editor
@@ -222,21 +219,17 @@ class CampaignSyncService
                 ];
             }
 
-            if ($entity instanceof CampaignMap) {
-                return [
-                    'id' => $entity->getKey(),
-                    'title' => $entity->title,
-                    'image_url' => $entity->image_url,
-                    'is_default' => (bool) $entity->is_default,
-                    'pins_count' => $entity->pins_count ?? $entity->pins()->count(),
-                    'created_at' => $entity->created_at?->toIso8601String(),
-                    'updated_at' => $entity->updated_at?->toIso8601String(),
-                    'sync_version' => $entity->sync_version,
-                    'deleted' => false,
-                ];
-            }
-
-            throw new \InvalidArgumentException('Unsupported campaign sync snapshot entity.');
+            return [
+                'id' => $entity->getKey(),
+                'title' => $entity->title,
+                'image_url' => $entity->image_url,
+                'is_default' => (bool) $entity->is_default,
+                'pins_count' => $entity->pins_count ?? $entity->pins()->count(),
+                'created_at' => $entity->created_at?->toIso8601String(),
+                'updated_at' => $entity->updated_at?->toIso8601String(),
+                'sync_version' => $entity->sync_version,
+                'deleted' => false,
+            ];
         })->values();
 
         return [

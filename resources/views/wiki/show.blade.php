@@ -8,8 +8,7 @@
         'url' => route('wiki.sync', [$campaign, $wiki]),
         'updatedAt' => $wiki->updated_at?->toIso8601String(),
         'updatedBy' => $wiki->editor?->name,
-     ]) }})"
-     x-init="init()">
+     ]) }})">
     <div x-show="hasUpdate" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100" role="status" x-cloak>
         <p><strong x-text="updatedBy || 'Un membro della campagna'"></strong> ha aggiornato questa scheda.</p>
         <button type="button" class="mt-2 text-xs font-semibold underline" @click="window.location.reload()">
@@ -64,6 +63,7 @@
                     <x-icon-label icon="pencil" label="Modifica" />
                 </a>
 
+                @if($isGm)
                 <form method="POST" action="{{ route('wiki.destroy', [$campaign, $wiki]) }}" onsubmit="return confirm('Spostare questa scheda nel cestino? Potrà essere ripristinata dal GM.')" class="inline shrink-0">
                     @csrf
                     @method('DELETE')
@@ -71,6 +71,7 @@
                         <x-icon-label icon="trash-2" label="Elimina" />
                     </button>
                 </form>
+                @endif
             </div>
         </div>
 
@@ -138,6 +139,17 @@
 </div>
 
 <script>
+// Elimina la bozza locale quando coincide con il testo pubblicato, cioè dopo un salvataggio riuscito.
+(function discardPublishedDraft(key, published) {
+    try {
+        const draft = JSON.parse(localStorage.getItem(key));
+        const normalize = value => (value ?? '').replace(/\r\n/g, '\n').trim();
+        if (draft && Object.keys(published).every(field => normalize(draft[field]) === normalize(published[field]))) {
+            localStorage.removeItem(key);
+        }
+    } catch (e) {}
+})(@js('wiki-autosave:'.auth()->id().':'.$wiki->id), @js($wiki->only(['title', 'content'])));
+
 function wikiPageSync(config) {
     return {
         lastUpdatedAt: config.updatedAt,

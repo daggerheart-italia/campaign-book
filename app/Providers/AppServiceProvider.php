@@ -52,5 +52,12 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute((int) config('throttle.guest', 5))
                 ->by($email.'|'.$request->ip());
         });
+
+        // One counter per route: polling a page must not use up the attempts of another feature.
+        $perRoute = fn (Request $request): string => ($request->user()->id ?? $request->ip()).'|'.$request->route()?->getName();
+
+        RateLimiter::for('polling', fn (Request $request): Limit => Limit::perMinute((int) config('throttle.polling', 120))->by($perRoute($request)));
+        RateLimiter::for('queue-advance', fn (Request $request): Limit => Limit::perMinute((int) config('throttle.queue_advance', 60))->by($perRoute($request)));
+        RateLimiter::for('public', fn (Request $request): Limit => Limit::perMinute((int) config('throttle.public', 60))->by($perRoute($request)));
     }
 }

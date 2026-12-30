@@ -51,7 +51,7 @@
         </h3>
 
         @php
-            $hasTrashed = $trashedWikiPages->isNotEmpty() || $trashedMapPins->isNotEmpty() || $trashedSessionNotes->isNotEmpty();
+            $hasTrashed = $trashedWikiPages->isNotEmpty() || $trashedMapPins->isNotEmpty() || $trashedSessionNotes->isNotEmpty() || $trashedMaps->isNotEmpty();
         @endphp
 
         @if(!$hasTrashed)
@@ -73,6 +73,29 @@
                                     <div class="text-[10px] text-slate-400">Eliminata il {{ $page->deleted_at->format('d/m/Y H:i') }} • Categoria: {{ $page->category }}</div>
                                 </div>
                                 <form method="POST" action="{{ route('wiki.restore', [$campaign, $page->id]) }}">
+                                    @csrf
+                                    <button type="submit" class="btn-secondary !py-1 !px-2.5 text-xs text-emerald-400 hover:text-emerald-300">
+                                        <x-icon-label icon="rotate-ccw" label="Ripristina" />
+                                    </button>
+                                </form>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <!-- Trashed Maps -->
+            @if($trashedMaps->isNotEmpty())
+                <div class="mb-5">
+                    <h4 class="text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-2">Mappe ({{ $trashedMaps->count() }})</h4>
+                    <div class="divide-y divide-white/[0.05]">
+                        @foreach($trashedMaps as $map)
+                            <div class="py-2.5 flex items-center justify-between gap-3">
+                                <div>
+                                    <div class="text-sm font-medium text-white">{{ $map->title }}</div>
+                                    <div class="text-[10px] text-slate-400">Eliminata il {{ $map->deleted_at->format('d/m/Y H:i') }} • Il ripristino include i segnaposto eliminati con la mappa</div>
+                                </div>
+                                <form method="POST" action="{{ route('maps.restore', [$campaign, $map->id]) }}">
                                     @csrf
                                     <button type="submit" class="btn-secondary !py-1 !px-2.5 text-xs text-emerald-400 hover:text-emerald-300">
                                         <x-icon-label icon="rotate-ccw" label="Ripristina" />

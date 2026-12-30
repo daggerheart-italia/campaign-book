@@ -57,6 +57,14 @@ class CampaignPolicy
     }
 
     /**
+     * Determine whether the user can permanently delete the whole campaign.
+     */
+    public function destroyCampaign(User $user, Campaign $campaign): bool
+    {
+        return $campaign->owner_id === $user->id;
+    }
+
+    /**
      * Determine whether the user can restore items or the campaign.
      */
     public function restore(User $user, Campaign $campaign): bool

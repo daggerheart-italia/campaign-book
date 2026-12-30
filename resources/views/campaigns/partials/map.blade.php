@@ -215,9 +215,11 @@
                             </a>
                         </template>
 
+                        @if($isGm)
                         <button @click="deletePin(pin)" aria-label="Elimina Segnaposto" title="Elimina Segnaposto" class="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-slate-500 hover:text-rose-400">
                             <x-app-icon name="trash-2" class="w-3.5 h-3.5" />
                         </button>
+                        @endif
                     </div>
                 </div>
             </template>
@@ -338,9 +340,11 @@
                         <x-app-icon name="lock-keyhole" class="h-4 w-4" />
                         <span class="icon-label-mobile" x-text="selectedPin.locked ? 'Sblocca segnaposto' : 'Blocca segnaposto'"></span>
                     </button>
+                    @if($isGm)
                     <button type="button" @click="deletePin(selectedPin)" class="shrink-0 whitespace-nowrap text-rose-400 hover:text-rose-300 text-xs">
                         <x-icon-label icon="trash-2" label="Elimina segnaposto" />
                     </button>
+                    @endif
                 </div>
             </div>
                 </div>
@@ -371,7 +375,7 @@
                     <x-app-icon name="image" class="w-6 h-6" />
                 </div>
                 <h3 class="font-['Cinzel'] text-xl font-bold text-white mb-1">Carica Mappa di Gioco</h3>
-                <p class="text-xs text-slate-400">Carica una mappa geografica, mappa regionale o piantina di un dungeon (PNG, JPG, WebP fino a 50MB).</p>
+                <p class="text-xs text-slate-400">Carica una mappa geografica, mappa regionale o piantina di un dungeon (PNG, JPG, WebP fino a 50MB). Le immagini più grandi di {{ config('maps.max_dimension') }} pixel vengono ridotte.</p>
             </div>
 
             <form @submit.prevent="uploadMap($event.target)" class="space-y-4">
@@ -1196,11 +1200,14 @@ function customImageMap(config) {
                     }
                 });
 
-                if (response.ok) {
-                    this.pins = this.pins.filter(p => p.id !== pin.id);
-                    this.modalOpen = false;
+                if (!response.ok) {
+                    throw new Error(`Impossibile eliminare il segnaposto (${response.status}).`);
                 }
+                this.pins = this.pins.filter(p => p.id !== pin.id);
+                this.modalOpen = false;
             } catch (err) {
+                this.openPinModal(pin);
+                this.mapError = err.message;
                 console.error(err);
             }
         },

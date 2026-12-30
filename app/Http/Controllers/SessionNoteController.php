@@ -19,7 +19,7 @@ class SessionNoteController extends Controller
 
         $validated = $request->validate([
             'title' => 'nullable|string|max:255',
-            'content' => 'required|string',
+            'content' => 'required|string|max:'.Campaign::MAX_CONTENT_LENGTH,
             'session_date' => 'nullable|date',
             'is_pinned' => 'nullable|boolean',
         ]);
@@ -49,7 +49,7 @@ class SessionNoteController extends Controller
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'content' => 'required|string',
+            'content' => 'required|string|max:'.Campaign::MAX_CONTENT_LENGTH,
             'session_date' => 'nullable|date',
             'is_pinned' => 'nullable|boolean',
         ]);

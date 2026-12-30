@@ -18,11 +18,11 @@
         'campaignId' => $campaign->id,
         'wikiId' => $wiki->id,
         'userId' => auth()->id(),
+        'restoringRevision' => $restoreRevision !== null,
     ];
 @endphp
 <div class="max-w-4xl mx-auto my-4 sm:my-8"
      x-data='wikiEditLock(@json($lockConfig))'
-     x-init="init()"
      x-on:submit="if (!canEdit) $event.preventDefault()">
     <!-- Breadcrumbs -->
     <div class="flex items-center gap-2 text-xs text-slate-400 mb-4">
@@ -84,7 +84,7 @@
             <p class="mt-2 text-xs text-amber-300" x-show="!canEdit && hasDraft" x-cloak>Il testo presente nell’editor non viene cancellato. Riacquisisci il turno prima di salvarlo.</p>
         </section>
 
-        <form method="POST" action="{{ route('wiki.update', [$campaign, $wiki]) }}" class="space-y-5" @submit="clearDraft()">
+        <form method="POST" action="{{ route('wiki.update', [$campaign, $wiki]) }}" class="space-y-5" x-ref="editForm" @submit="submitForm($event)">
             @csrf
             @method('PUT')
             <input type="hidden" name="tab_id" x-model="tabId">
@@ -148,6 +148,8 @@
 
 <script>
 function wikiEditLock(config) {
+    const pendingRequests = new Set();
+
     return {
         tabId: '',
         lockToken: '',
@@ -160,8 +162,10 @@ function wikiEditLock(config) {
         errorMessage: '',
         statusMessage: 'Verifica del turno di modifica…',
         polling: false,
+        submitting: false,
         hasDraft: false,
         autosaveKey: '',
+        lastDraft: '',
         autosaveStatus: 'Nessun salvataggio automatico locale',
         _initialized: false,
         pollTimer: null,
@@ -190,10 +194,14 @@ function wikiEditLock(config) {
             const storageKey = `wiki-edit-tab:${config.campaignId}:${config.wikiId}`;
             this.tabId = sessionStorage.getItem(storageKey) || crypto.randomUUID();
             sessionStorage.setItem(storageKey, this.tabId);
-            this.autosaveKey = `wiki-autosave:${config.campaignId}:${config.wikiId}:${this.tabId}`;
+            this.autosaveKey = `wiki-autosave:${config.userId}:${config.wikiId}`;
             this.hasDraft = Boolean(document.querySelector('[name="content"]'));
-            this.restoreAutosave();
-            this.startAutosave();
+            // Wait for the nested editor components, which would overwrite the restored values.
+            this.$nextTick(() => {
+                this.restoreAutosave();
+                this.lastDraft = JSON.stringify(this.readDraft());
+                this.startAutosave();
+            });
             this.acquire();
             this.pollTimer = window.setInterval(() => {
                 if (document.visibilityState === 'visible') {
@@ -207,8 +215,32 @@ function wikiEditLock(config) {
             };
             document.addEventListener('visibilitychange', this.onVisibilityChange);
             this.heartbeatTimer = window.setInterval(() => this.heartbeat(), 30000);
-            this.releaseOnExit = () => this.release(true);
+            this.releaseOnExit = () => {
+                this.saveDraft();
+                this.release(true);
+            };
             window.addEventListener('pagehide', this.releaseOnExit);
+            // Tornando indietro la pagina può essere ripresa dalla cache del browser.
+            window.addEventListener('pageshow', () => { this.submitting = false; });
+        },
+        // Una richiesta del lock contemporanea al salvataggio consumerebbe il messaggio di conferma nella sessione.
+        async submitForm(event) {
+            if (!this.canEdit) return;
+            this.saveDraft();
+            this.submitting = true;
+            if (pendingRequests.size === 0) return;
+
+            event.preventDefault();
+            const form = this.$refs.editForm;
+            await Promise.race([
+                Promise.allSettled([...pendingRequests]),
+                new Promise(resolve => window.setTimeout(resolve, 3000)),
+            ]);
+            if (this.canEdit) {
+                form.submit();
+            } else {
+                this.submitting = false;
+            }
         },
         destroy() {
             if (this.pollTimer) {
@@ -246,10 +278,17 @@ function wikiEditLock(config) {
                 options.headers['Content-Type'] = 'application/json';
                 options.body = JSON.stringify(payload);
             }
-            const response = await fetch(url, options);
+            if (this.submitting && !keepalive) {
+                throw new Error('');
+            }
+            const pending = fetch(url, options);
+            pendingRequests.add(pending);
+            const response = await pending.finally(() => pendingRequests.delete(pending));
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
-                throw new Error(data.message || `Richiesta non riuscita (${response.status}).`);
+                const error = new Error(data.message || `Richiesta non riuscita (${response.status}).`);
+                error.status = response.status;
+                throw error;
             }
             return data;
         },
@@ -275,7 +314,7 @@ function wikiEditLock(config) {
             }
         },
         async refreshState() {
-            if (this.polling) return;
+            if (this.polling || this.submitting) return;
             this.polling = true;
             try {
                 await this.request(config.advanceUrl, 'POST', {});
@@ -305,10 +344,15 @@ function wikiEditLock(config) {
             }
         },
         async heartbeat() {
-            if (!this.canEdit || !this.lockToken) return;
+            if (!this.canEdit || !this.lockToken || this.submitting) return;
             try {
                 await this.request(config.heartbeatUrl, 'POST', { tab_id: this.tabId, lock_token: this.lockToken });
             } catch (error) {
+                // Offline, 429 e 5xx sono temporanei: il turno dura più di un heartbeat, si riprova al prossimo.
+                if (![401, 403, 404, 410, 419, 423].includes(error.status)) {
+                    this.errorMessage = 'Connessione instabile: il turno verrà rinnovato appena possibile.';
+                    return;
+                }
                 this.canEdit = false;
                 this.lockToken = '';
                 this.statusMessage = 'Il turno di modifica è scaduto o è stato trasferito.';
@@ -372,22 +416,21 @@ function wikiEditLock(config) {
         startAutosave() {
             this.autosaveTimer = window.setInterval(() => this.saveDraft(), 30000);
         },
+        draftFields() {
+            return ['title', 'category', 'parent_id', 'content', 'summary']
+                .map(name => this.$refs.editForm?.querySelector(`[name="${name}"]`))
+                .filter(Boolean);
+        },
+        readDraft() {
+            return Object.fromEntries(this.draftFields().map(field => [field.name, field.value.replace(/\r\n/g, '\n')]));
+        },
         saveDraft() {
+            const draft = JSON.stringify(this.readDraft());
+            // An untouched form must never replace a draft, e.g. from a second tab waiting for its turn.
+            if (!this.lastDraft || draft === this.lastDraft) return;
             try {
-                const form = document.querySelector('form[action*="wiki.update"]');
-                if (!form) return;
-                const data = new FormData(form);
-                const payload = {};
-                for (const [key, value] of data.entries()) {
-                    if (payload[key]) {
-                        if (!Array.isArray(payload[key])) payload[key] = [payload[key]];
-                        payload[key].push(value);
-                    } else {
-                        payload[key] = value;
-                    }
-                }
-                payload._saved_at = new Date().toISOString();
-                localStorage.setItem(this.autosaveKey, JSON.stringify(payload));
+                localStorage.setItem(this.autosaveKey, draft);
+                this.lastDraft = draft;
                 const time = new Date().toLocaleTimeString('it-IT');
                 this.autosaveStatus = `Bozza salvata automaticamente alle ${time}`;
             } catch (e) {
@@ -395,43 +438,25 @@ function wikiEditLock(config) {
             }
         },
         restoreAutosave() {
+            if (config.restoringRevision) return;
             try {
                 const raw = localStorage.getItem(this.autosaveKey);
                 if (!raw) return;
-                const payload = JSON.parse(raw);
-                if (!payload || !payload.content) return;
-                const form = document.querySelector('form[action*="wiki.update"]');
-                if (!form) return;
+                const draft = JSON.parse(raw);
+                const current = this.readDraft();
+                const changedFields = this.draftFields().filter(field => (draft[field.name] ?? current[field.name]) !== current[field.name]);
+                if (changedFields.length === 0) return;
                 if (window.confirm('È stata trovata una bozza locale non salvata per questa pagina. Vuoi ripristinarla?')) {
-                    if (payload.title) form.querySelector('[name="title"]').value = payload.title;
-                    if (payload.category) {
-                        const select = form.querySelector('[name="category"]');
-                        if (select) select.value = payload.category;
-                    }
-                    if (payload.parent_id) {
-                        const hidden = form.querySelector('[name="parent_id"]');
-                        if (hidden) {
-                            hidden.value = payload.parent_id;
-                            hidden.dispatchEvent(new Event('input', { bubbles: true }));
-                        }
-                    }
-                    if (payload.summary) form.querySelector('[name="summary"]').value = payload.summary;
-                    const contentField = form.querySelector('[name="content"]');
-                    if (contentField) {
-                        contentField.value = payload.content;
-                        contentField.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
+                    changedFields.forEach(field => {
+                        field.value = draft[field.name];
+                        field.dispatchEvent(new Event('input', { bubbles: true }));
+                    });
                     this.autosaveStatus = 'Bozza locale ripristinata';
                 }
             } catch (e) {
-                // ignore
+                // Una bozza illeggibile non deve impedire la modifica.
             }
         },
-            clearDraft() {
-                try {
-                    localStorage.removeItem(this.autosaveKey);
-                } catch (e) {}
-            },
-        };
+    };
 }</script>
 @endsection

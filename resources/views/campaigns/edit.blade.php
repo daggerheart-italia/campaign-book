@@ -92,5 +92,29 @@
             </div>
         </form>
     </div>
+
+    @can('destroyCampaign', $campaign)
+        <div class="glass-panel p-6 sm:p-8 rounded-2xl mt-6 border-rose-500/30">
+            <h2 class="font-['Cinzel'] text-xl font-bold text-rose-300 mb-1.5">Elimina campagna</h2>
+            <p class="text-sm text-slate-400 mb-4">Wiki, mappe, note e revisioni verranno cancellate per tutti i membri, senza possibilità di recupero. Se vuoi conservarne una copia, <a href="{{ route('campaigns.export', $campaign) }}" class="text-amber-300 hover:text-amber-200 underline">esporta prima i testi in Markdown</a>.</p>
+
+            <form method="POST" action="{{ route('campaigns.destroy', $campaign) }}" class="space-y-4">
+                @csrf
+                @method('DELETE')
+                <div>
+                    <label for="confirm_name" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Per confermare scrivi: <span class="normal-case text-white">{{ $campaign->name }}</span></label>
+                    <input type="text" id="confirm_name" name="confirm_name" required autocomplete="off" class="input-premium" />
+                    @error('confirm_name')
+                        <p class="mt-1 text-xs text-rose-400">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" class="btn-danger text-sm w-full sm:w-auto">
+                        <x-icon-label icon="trash-2" label="Elimina definitivamente" showOnMobile="true" />
+                    </button>
+                </div>
+            </form>
+        </div>
+    @endcan
 </div>
 @endsection

@@ -14,6 +14,9 @@ class Campaign extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /** Maximum characters accepted for a wiki page or a session note. */
+    public const MAX_CONTENT_LENGTH = 200_000;
+
     protected $fillable = [
         'owner_id',
         'name',
@@ -45,21 +48,36 @@ class Campaign extends Model
         });
     }
 
+    /**
+     * Replace both invite codes, so that previously shared links stop working.
+     */
+    public function regenerateInviteCodes(): void
+    {
+        $this->update([
+            'invite_code_player' => Str::random(16),
+            'invite_code_gm' => Str::random(16),
+        ]);
+    }
+
+    /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withPivot('role')->withTimestamps();
     }
 
+    /** @return HasMany<CampaignMap, $this> */
     public function maps(): HasMany
     {
         return $this->hasMany(CampaignMap::class);
     }
 
+    /** @return HasMany<WikiPage, $this> */
     public function wikiPages(): HasMany
     {
         return $this->hasMany(WikiPage::class);
@@ -123,6 +141,7 @@ class Campaign extends Model
         return $this->public_slug !== null && $this->public_slug !== '';
     }
 
+    /** @return HasMany<MapPin, $this> */
     public function mapPins(): HasMany
     {
         return $this->hasMany(MapPin::class);
@@ -180,6 +199,7 @@ class Campaign extends Model
         return Str::limit(trim($text), $limit);
     }
 
+    /** @return HasMany<SessionNote, $this> */
     public function sessionNotes(): HasMany
     {
         return $this->hasMany(SessionNote::class)->orderBy('is_pinned', 'desc')->orderBy('created_at', 'desc');
