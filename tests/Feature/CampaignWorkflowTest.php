@@ -253,16 +253,16 @@ class CampaignWorkflowTest extends TestCase
         $this->assertEquals('Spada della Speranza Rinforzata', $wiki->title);
         $this->assertEquals(2, $wiki->revisions()->count());
 
-        // Rollback to first revision
+        // Rollback to first revision (GM only)
         $firstRevision = $wiki->revisions()->oldest()->first();
-        $this->actingAs($player)
+        $this->actingAs($gm)
             ->post(route('wiki.restoreRevision', [$campaign, $wiki, $firstRevision]))
             ->assertRedirect(route('wiki.edit', [
                 'campaign' => $campaign,
                 'wiki' => $wiki,
                 'revision' => $firstRevision->id,
             ]));
-        $this->actingAs($player)
+        $this->actingAs($gm)
             ->get(route('wiki.edit', [
                 'campaign' => $campaign,
                 'wiki' => $wiki,
@@ -271,14 +271,14 @@ class CampaignWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('Stai preparando il ripristino');
 
-        $playerLock = $this->acquireWikiLock($campaign, $wiki, $player);
-        $this->actingAs($player)->put(route('wiki.update', [$campaign, $wiki]), [
+        $gmLock = $this->acquireWikiLock($campaign, $wiki, $gm);
+        $this->actingAs($gm)->put(route('wiki.update', [$campaign, $wiki]), [
             'title' => $firstRevision->title,
             'category' => $firstRevision->category,
             'content' => $firstRevision->content,
             'summary' => '',
             'restore_revision_id' => $firstRevision->id,
-            ...$playerLock,
+            ...$gmLock,
         ]);
 
         $wiki->refresh();

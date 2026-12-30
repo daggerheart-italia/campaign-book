@@ -155,7 +155,7 @@ class CampaignSyncService
         };
         $query->where('sync_version', '<=', $snapshotVersion)
             ->where('id', '>', $lastId)
-            ->orderBy('id');
+            ->reorder('id');
 
         if ($entityType === 'pin' && $mapId !== null) {
             $query->where('campaign_map_id', $mapId);

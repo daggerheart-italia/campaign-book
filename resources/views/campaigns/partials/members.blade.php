@@ -67,6 +67,13 @@
             </div>
         </div>
     </div>
+    <form method="POST" action="{{ route('campaigns.regenerateInvites', $campaign) }}" onsubmit="return confirm('Rigenerare i link di invito? Quelli già condivisi smetteranno di funzionare.')" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        @csrf
+        <p class="text-xs text-slate-400">Rigenera i link per revocare quelli già condivisi. Succede in automatico quando rimuovi un membro.</p>
+        <button type="submit" class="btn-secondary text-xs py-2 px-3 shrink-0">
+            <x-icon-label icon="refresh-cw" label="Rigenera link di invito" showOnMobile="true" />
+        </button>
+    </form>
     @endif
 
     <!-- Members Roster -->
@@ -113,7 +120,7 @@
                             </form>
 
                             <!-- Remove member form -->
-                            <form method="POST" action="{{ route('campaigns.removeMember', [$campaign, $member->id]) }}" onsubmit="return confirm('Rimuovere questo membro dalla campagna?')" class="inline">
+                            <form method="POST" action="{{ route('campaigns.removeMember', [$campaign, $member->id]) }}" onsubmit="return confirm('Rimuovere questo membro dalla campagna? I link di invito già condivisi smetteranno di funzionare.')" class="inline">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="p-1.5 sm:px-3 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10">

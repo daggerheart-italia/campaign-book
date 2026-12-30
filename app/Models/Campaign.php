@@ -14,6 +14,9 @@ class Campaign extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /** Maximum characters accepted for a wiki page or a session note. */
+    public const MAX_CONTENT_LENGTH = 200_000;
+
     protected $fillable = [
         'owner_id',
         'name',
@@ -43,6 +46,17 @@ class Campaign extends Model
                 $campaign->invite_code_gm = Str::random(16);
             }
         });
+    }
+
+    /**
+     * Replace both invite codes, so that previously shared links stop working.
+     */
+    public function regenerateInviteCodes(): void
+    {
+        $this->update([
+            'invite_code_player' => Str::random(16),
+            'invite_code_gm' => Str::random(16),
+        ]);
     }
 
     public function owner(): BelongsTo

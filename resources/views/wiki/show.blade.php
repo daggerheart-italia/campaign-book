@@ -138,6 +138,17 @@
 </div>
 
 <script>
+// Elimina la bozza locale quando coincide con il testo pubblicato, cioè dopo un salvataggio riuscito.
+(function discardPublishedDraft(key, published) {
+    try {
+        const draft = JSON.parse(localStorage.getItem(key));
+        const normalize = value => (value ?? '').replace(/\r\n/g, '\n').trim();
+        if (draft && Object.keys(published).every(field => normalize(draft[field]) === normalize(published[field]))) {
+            localStorage.removeItem(key);
+        }
+    } catch (e) {}
+})(@js('wiki-autosave:'.auth()->id().':'.$wiki->id), @js($wiki->only(['title', 'content'])));
+
 function wikiPageSync(config) {
     return {
         lastUpdatedAt: config.updatedAt,

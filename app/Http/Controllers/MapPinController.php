@@ -52,8 +52,8 @@ class MapPinController extends Controller
             'title' => 'required|string|max:255',
             'x' => 'required|numeric|between:0,100',
             'y' => 'required|numeric|between:0,100',
-            'campaign_map_id' => ['nullable', 'integer', Rule::exists('campaign_maps', 'id')->where('campaign_id', $campaign->id)],
-            'description' => 'nullable|string',
+            'campaign_map_id' => ['nullable', 'integer', Rule::exists('campaign_maps', 'id')->where('campaign_id', $campaign->id)->whereNull('deleted_at')],
+            'description' => 'nullable|string|max:10000',
             'wiki_page_id' => ['nullable', Rule::exists('wiki_pages', 'id')->where('campaign_id', $campaign->id)->whereNull('deleted_at')],
             'color' => 'nullable|string|max:20',
         ]);
@@ -97,10 +97,10 @@ class MapPinController extends Controller
             'title' => 'sometimes|required|string|max:255',
             'x' => 'sometimes|required|numeric|between:0,100',
             'y' => 'sometimes|required|numeric|between:0,100',
-            'campaign_map_id' => ['sometimes', 'nullable', 'integer', Rule::exists('campaign_maps', 'id')->where('campaign_id', $campaign->id)],
-            'description' => 'sometimes|nullable|string',
+            'campaign_map_id' => ['sometimes', 'nullable', 'integer', Rule::exists('campaign_maps', 'id')->where('campaign_id', $campaign->id)->whereNull('deleted_at')],
+            'description' => 'sometimes|nullable|string|max:10000',
             'wiki_page_id' => ['sometimes', 'nullable', Rule::exists('wiki_pages', 'id')->where('campaign_id', $campaign->id)->whereNull('deleted_at')],
-            'color' => 'sometimes|nullable|string|max:20',
+            'color' => 'sometimes|required|string|max:20',
             'locked' => 'sometimes|boolean',
         ]);
 
@@ -166,6 +166,10 @@ class MapPinController extends Controller
     ): RedirectResponse {
         $this->authorize('restore', $campaign);
         $pin = MapPin::onlyTrashed()->where('campaign_id', $campaign->id)->findOrFail($pinId);
+
+        if ($pin->campaign_map_id !== null && $pin->campaignMap === null) {
+            return back()->with('error', 'La mappa di questo segnaposto è nel cestino: ripristina prima la mappa.');
+        }
 
         DB::transaction(function () use ($request, $campaign, $pin, $sync): void {
             $pin->restore();

@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -371,6 +372,12 @@ class CampaignController extends Controller
         }
 
         $user = Auth::user();
+
+        if ($campaign->isMember($user)) {
+            return redirect()->route('campaigns.show', $campaign)
+                ->with('success', "Fai già parte di \"{$campaign->name}\": il tuo ruolo non è cambiato.");
+        }
+
         $role = ($code === $campaign->invite_code_gm) ? 'gm' : 'player';
 
         $campaign->users()->syncWithoutDetaching([
@@ -416,9 +423,25 @@ class CampaignController extends Controller
             return back()->with('error', 'Non puoi rimuovere il proprietario della campagna.');
         }
 
-        $campaign->users()->detach($userId);
+        DB::transaction(function () use ($campaign, $userId): void {
+            if ($campaign->users()->detach($userId) > 0) {
+                $campaign->regenerateInviteCodes();
+            }
+        });
 
-        return back()->with('success', 'Membro rimosso dalla campagna.');
+        return back()->with('success', 'Membro rimosso dalla campagna. I link di invito sono stati rigenerati: quelli condivisi in precedenza non sono più validi.');
+    }
+
+    /**
+     * Regenerate the invite codes, revoking the links already shared (GM only).
+     */
+    public function regenerateInvites(Campaign $campaign)
+    {
+        $this->authorize('manageMembers', $campaign);
+
+        $campaign->regenerateInviteCodes();
+
+        return back()->with('success', 'Link di invito rigenerati: quelli condivisi in precedenza non sono più validi.');
     }
 
     /**
@@ -427,6 +450,8 @@ class CampaignController extends Controller
     public function emptyTrash(Campaign $campaign)
     {
         $this->authorize('manageTrash', $campaign);
+
+        $imagePaths = CampaignMap::onlyTrashed()->where('campaign_id', $campaign->id)->pluck('image_path');
 
         DB::transaction(function () use ($campaign): void {
             WikiPage::onlyTrashed()->where('campaign_id', $campaign->id)->forceDelete();
@@ -439,6 +464,11 @@ class CampaignController extends Controller
                 'sync_generation' => DB::raw('sync_generation + 1'),
             ]);
         });
+
+        $pathsStillInUse = CampaignMap::withTrashed()->whereIn('image_path', $imagePaths)->pluck('image_path');
+        Storage::disk('public')->delete(
+            $imagePaths->diff($pathsStillInUse)->reject(fn (string $path): bool => Str::isUrl($path))->values()->all()
+        );
 
         return back()->with('success', 'Cestino svuotato definitivamente.');
     }

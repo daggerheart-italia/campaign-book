@@ -95,13 +95,10 @@ class AuthController extends Controller
     {
         $request->validate(['email' => ['required', 'email']]);
 
-        $status = Password::sendResetLink(
-            $request->only('email')
-        );
+        Password::sendResetLink($request->only('email'));
 
-        return $status === Password::RESET_LINK_SENT
-            ? back()->with('status', __($status))
-            : back()->withErrors(['email' => __($status)]);
+        // Same answer whatever the outcome, so that it does not reveal which emails are registered.
+        return back()->with('status', 'Se l\'indirizzo è registrato, riceverai a breve un\'email con il link per reimpostare la password.');
     }
 
     /** Show reset password form */
@@ -132,6 +129,6 @@ class AuthController extends Controller
 
         return $status === Password::PASSWORD_RESET
             ? redirect()->route('login')->with('status', __($status))
-            : back()->withErrors(['email' => __($status)]);
+            : back()->withErrors(['email' => 'Il link di reset non è valido o è scaduto. Richiedine uno nuovo.']);
     }
 }

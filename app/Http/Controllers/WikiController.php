@@ -60,7 +60,7 @@ class WikiController extends Controller
             'title' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
             'parent_id' => ['nullable', 'integer', Rule::in($this->availableParentPages($campaign)->modelKeys())],
-            'content' => 'required|string',
+            'content' => 'required|string|max:'.Campaign::MAX_CONTENT_LENGTH,
             'pin_id' => [
                 'nullable',
                 'integer',
@@ -148,6 +148,7 @@ class WikiController extends Controller
         $parentPages = $this->availableParentPages($campaign, $wiki);
         $restoreRevision = null;
         if ($request->filled('revision')) {
+            $this->authorize('manageTrash', $campaign);
             $restoreRevision = $wiki->revisions()->whereKey($request->integer('revision'))->firstOrFail();
         }
         $categoryOptions = collect($defaultCategories)
@@ -171,7 +172,7 @@ class WikiController extends Controller
             'title' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
             'parent_id' => ['nullable', 'integer', Rule::in($this->availableParentPages($campaign, $wiki)->modelKeys())],
-            'content' => 'required|string',
+            'content' => 'required|string|max:'.Campaign::MAX_CONTENT_LENGTH,
             'summary' => 'nullable|string|max:255',
             'tab_id' => ['required', 'uuid'],
             'lock_token' => ['required', 'string', 'size:64'],
@@ -189,7 +190,7 @@ class WikiController extends Controller
                 $data['tab_id'],
                 $data['lock_token'],
                 function () use ($campaign, $wiki, $data, $sync): void {
-                    DB::transaction(function () use ($wiki, $data): void {
+                    DB::transaction(function () use ($campaign, $wiki, $data, $sync): void {
                         $wiki->update([
                             'title' => $data['title'],
                             'category' => ($data['category'] ?? null) ?: 'Generale',
@@ -210,10 +211,8 @@ class WikiController extends Controller
                                     : 'Modifica contenuto'
                             ),
                         ]);
-                    });
 
-                    DB::afterCommit(function () use ($campaign, $wiki, $sync): void {
-                        $sync->record($campaign, $wiki->fresh(), Auth::user());
+                        $sync->record($campaign, $wiki, Auth::user());
                     });
                 }
             );
@@ -282,7 +281,7 @@ class WikiController extends Controller
      */
     public function restoreRevision(Campaign $campaign, WikiPage $wiki, WikiPageRevision $revision)
     {
-        $this->authorize('update', $campaign);
+        $this->authorize('manageTrash', $campaign);
         abort_unless($wiki->campaign_id === $campaign->id, 404);
         abort_unless($revision->wiki_page_id === $wiki->id, 404);
 

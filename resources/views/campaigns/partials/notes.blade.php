@@ -75,7 +75,7 @@ x-data="{
         </div>
 
         <div x-show="composerOpen" x-transition class="mt-4 pt-4 border-t border-white/[0.08]" x-cloak>
-            <form method="POST" action="{{ route('notes.store', $campaign) }}" class="space-y-3" x-data="noteComposerAutosave({ campaignId: {{ $campaign->id }} })" x-init="init()" @submit="clearDraft()">
+            <form method="POST" action="{{ route('notes.store', $campaign) }}" class="space-y-3" x-data="noteComposerAutosave({ campaignId: {{ $campaign->id }} })" x-init="init()" @submit="if (noteTooLong(content)) { $event.preventDefault(); autosaveStatus = noteTooLongMessage; } else { clearDraft(); }">
                 @csrf
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -182,7 +182,7 @@ x-data="{
                 <x-app-icon name="x" class="w-5 h-5" />
             </button>
             <h3 class="font-['Cinzel'] text-lg font-bold text-white mb-4">Modifica Nota di Sessione</h3>
-            <form :action="`/campaigns/${campaignId}/notes/${editingNote.id}`" method="POST" class="space-y-3" x-data="{ lastSaved: '' }" @submit="lastSaved = 'Salvataggio...'">
+            <form :action="`/campaigns/${campaignId}/notes/${editingNote.id}`" method="POST" class="space-y-3" x-data="{ lastSaved: '' }" @submit="if (noteTooLong(editingNote.content)) { $event.preventDefault(); lastSaved = noteTooLongMessage; } else { lastSaved = 'Salvataggio...'; }">
                 @csrf
                 @method('PUT')
                 <div>
@@ -214,6 +214,13 @@ x-data="{
 </div>
 
 <script>
+// Controllo anticipato: se il server rifiutasse la nota, il testo andrebbe perso.
+const noteMaxLength = {{ \App\Models\Campaign::MAX_CONTENT_LENGTH }};
+const noteTooLongMessage = `Nota troppo lunga: massimo ${noteMaxLength.toLocaleString('it-IT')} caratteri.`;
+function noteTooLong(content) {
+    // I form inviano ogni a capo come due caratteri.
+    return (content || '').replace(/\r?\n/g, '\r\n').length > noteMaxLength;
+}
 function noteComposerAutosave(config) {
     return {
         autosaveKey: `note-composer-autosave:${config.campaignId}`,
