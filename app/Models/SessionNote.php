@@ -36,6 +36,7 @@ class SessionNote extends Model
         return $this->belongsTo(Campaign::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

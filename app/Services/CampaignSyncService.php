@@ -56,7 +56,7 @@ class CampaignSyncService
                 'is_pinned' => $entity->is_pinned,
                 'content' => $entity->content,
                 'content_html' => $campaign->renderMarkdown($entity->content),
-                'author_name' => $entity->user?->name,
+                'author_name' => $entity->user?->name ?? 'Autore sconosciuto',
                 'created_at' => $entity->created_at?->toIso8601String(),
                 'updated_at' => $entity->updated_at?->toIso8601String(),
                 'updated_by' => $user

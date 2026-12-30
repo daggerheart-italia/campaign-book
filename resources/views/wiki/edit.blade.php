@@ -23,7 +23,6 @@
 @endphp
 <div class="max-w-4xl mx-auto my-4 sm:my-8"
      x-data='wikiEditLock(@json($lockConfig))'
-     x-init="init()"
      x-on:submit="if (!canEdit) $event.preventDefault()">
     <!-- Breadcrumbs -->
     <div class="flex items-center gap-2 text-xs text-slate-400 mb-4">
@@ -85,7 +84,7 @@
             <p class="mt-2 text-xs text-amber-300" x-show="!canEdit && hasDraft" x-cloak>Il testo presente nell’editor non viene cancellato. Riacquisisci il turno prima di salvarlo.</p>
         </section>
 
-        <form method="POST" action="{{ route('wiki.update', [$campaign, $wiki]) }}" class="space-y-5" x-ref="editForm" @submit="saveDraft()">
+        <form method="POST" action="{{ route('wiki.update', [$campaign, $wiki]) }}" class="space-y-5" x-ref="editForm" @submit="submitForm($event)">
             @csrf
             @method('PUT')
             <input type="hidden" name="tab_id" x-model="tabId">
@@ -149,6 +148,8 @@
 
 <script>
 function wikiEditLock(config) {
+    const pendingRequests = new Set();
+
     return {
         tabId: '',
         lockToken: '',
@@ -161,6 +162,7 @@ function wikiEditLock(config) {
         errorMessage: '',
         statusMessage: 'Verifica del turno di modifica…',
         polling: false,
+        submitting: false,
         hasDraft: false,
         autosaveKey: '',
         lastDraft: '',
@@ -218,6 +220,27 @@ function wikiEditLock(config) {
                 this.release(true);
             };
             window.addEventListener('pagehide', this.releaseOnExit);
+            // Tornando indietro la pagina può essere ripresa dalla cache del browser.
+            window.addEventListener('pageshow', () => { this.submitting = false; });
+        },
+        // Una richiesta del lock contemporanea al salvataggio consumerebbe il messaggio di conferma nella sessione.
+        async submitForm(event) {
+            if (!this.canEdit) return;
+            this.saveDraft();
+            this.submitting = true;
+            if (pendingRequests.size === 0) return;
+
+            event.preventDefault();
+            const form = this.$refs.editForm;
+            await Promise.race([
+                Promise.allSettled([...pendingRequests]),
+                new Promise(resolve => window.setTimeout(resolve, 3000)),
+            ]);
+            if (this.canEdit) {
+                form.submit();
+            } else {
+                this.submitting = false;
+            }
         },
         destroy() {
             if (this.pollTimer) {
@@ -255,7 +278,12 @@ function wikiEditLock(config) {
                 options.headers['Content-Type'] = 'application/json';
                 options.body = JSON.stringify(payload);
             }
-            const response = await fetch(url, options);
+            if (this.submitting && !keepalive) {
+                throw new Error('');
+            }
+            const pending = fetch(url, options);
+            pendingRequests.add(pending);
+            const response = await pending.finally(() => pendingRequests.delete(pending));
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
                 const error = new Error(data.message || `Richiesta non riuscita (${response.status}).`);
@@ -286,7 +314,7 @@ function wikiEditLock(config) {
             }
         },
         async refreshState() {
-            if (this.polling) return;
+            if (this.polling || this.submitting) return;
             this.polling = true;
             try {
                 await this.request(config.advanceUrl, 'POST', {});
@@ -316,7 +344,7 @@ function wikiEditLock(config) {
             }
         },
         async heartbeat() {
-            if (!this.canEdit || !this.lockToken) return;
+            if (!this.canEdit || !this.lockToken || this.submitting) return;
             try {
                 await this.request(config.heartbeatUrl, 'POST', { tab_id: this.tabId, lock_token: this.lockToken });
             } catch (error) {

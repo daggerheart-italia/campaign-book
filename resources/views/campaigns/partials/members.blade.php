@@ -92,7 +92,7 @@
                 <div class="py-3 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-purple-500/20 border border-white/10 flex items-center justify-center font-bold text-amber-300 text-sm shrink-0">
-                            {{ substr($member->name, 0, 2) }}
+                            {{ mb_substr($member->name, 0, 2) }}
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
@@ -137,6 +137,15 @@
                 </div>
             @endforeach
         </div>
+
+        @if($campaign->owner_id !== auth()->id())
+            <form method="POST" action="{{ route('campaigns.leave', $campaign) }}" onsubmit="return confirm('Abbandonare questa campagna? Per rientrare servirà un nuovo invito.')" class="mt-4 pt-4 border-t border-white/[0.06] flex justify-end">
+                @csrf
+                <button type="submit" class="btn-danger text-xs py-2 px-3">
+                    <x-icon-label icon="log-out" label="Abbandona campagna" showOnMobile="true" />
+                </button>
+            </form>
+        @endif
     </div>
 
 </div>

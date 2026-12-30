@@ -44,7 +44,7 @@ class AuthController extends Controller
 
         return back()->withErrors([
             'email' => 'Credenziali non valide.',
-        ]);
+        ])->onlyInput('email');
     }
 
     /** Show registration form */

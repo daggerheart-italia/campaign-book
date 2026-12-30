@@ -433,6 +433,23 @@ class CampaignController extends Controller
     }
 
     /**
+     * Leave a campaign the current user does not own.
+     */
+    public function leave(Campaign $campaign)
+    {
+        $this->authorize('view', $campaign);
+
+        if ($campaign->owner_id === Auth::id()) {
+            return back()->with('error', 'Il proprietario non può abbandonare la propria campagna.');
+        }
+
+        $campaign->users()->detach(Auth::id());
+
+        return redirect()->route('campaigns.index')
+            ->with('success', "Hai abbandonato la campagna \"{$campaign->name}\".");
+    }
+
+    /**
      * Regenerate the invite codes, revoking the links already shared (GM only).
      */
     public function regenerateInvites(Campaign $campaign)
@@ -465,12 +482,43 @@ class CampaignController extends Controller
             ]);
         });
 
+        $this->deleteUnusedMapImages($imagePaths);
+
+        return back()->with('success', 'Cestino svuotato definitivamente.');
+    }
+
+    /**
+     * Permanently delete the campaign with all its contents (owner only).
+     */
+    public function destroy(Request $request, Campaign $campaign)
+    {
+        $this->authorize('destroyCampaign', $campaign);
+
+        $request->validate(
+            ['confirm_name' => ['required', 'string', Rule::in([$campaign->name])]],
+            ['confirm_name.*' => 'Per eliminare la campagna scrivi il suo nome esatto.']
+        );
+
+        $imagePaths = CampaignMap::withTrashed()->where('campaign_id', $campaign->id)->pluck('image_path');
+        $campaign->forceDelete();
+        $this->deleteUnusedMapImages($imagePaths);
+
+        return redirect()->route('campaigns.index')
+            ->with('success', "La campagna \"{$campaign->name}\" è stata eliminata definitivamente.");
+    }
+
+    /**
+     * Delete the given map images from storage, except those still used by a map.
+     *
+     * @param  Collection<int, string>  $imagePaths
+     */
+    private function deleteUnusedMapImages(Collection $imagePaths): void
+    {
         $pathsStillInUse = CampaignMap::withTrashed()->whereIn('image_path', $imagePaths)->pluck('image_path');
+
         Storage::disk('public')->delete(
             $imagePaths->diff($pathsStillInUse)->reject(fn (string $path): bool => Str::isUrl($path))->values()->all()
         );
-
-        return back()->with('success', 'Cestino svuotato definitivamente.');
     }
 
     /**

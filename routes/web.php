@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CampaignMapController;
 use App\Http\Controllers\MapPinController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicCampaignController;
 use App\Http\Controllers\SessionNoteController;
 use App\Http\Controllers\WikiController;
@@ -38,6 +39,11 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+    // Account
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:auth-password')->name('profile.updatePassword');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->middleware('throttle:auth-password')->name('profile.destroy');
+
     // Dashboard & Campaigns
     Route::get('/dashboard', function () {
         return redirect()->route('campaigns.index');
@@ -50,6 +56,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/campaigns/{campaign}/sync/delta', [CampaignController::class, 'syncDelta'])->middleware('throttle:polling')->name('campaigns.syncDelta');
     Route::get('/campaigns/{campaign}/edit', [CampaignController::class, 'edit'])->name('campaigns.edit');
     Route::put('/campaigns/{campaign}', [CampaignController::class, 'update'])->name('campaigns.update');
+    Route::delete('/campaigns/{campaign}', [CampaignController::class, 'destroy'])->name('campaigns.destroy');
+    Route::post('/campaigns/{campaign}/leave', [CampaignController::class, 'leave'])->name('campaigns.leave');
     Route::put('/campaigns/{campaign}/sharing', [CampaignController::class, 'updateSharing'])->name('campaigns.updateSharing');
     Route::get('/campaigns/{campaign}/export', [CampaignController::class, 'export'])->name('campaigns.export');
 

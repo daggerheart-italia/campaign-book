@@ -185,8 +185,8 @@ class CampaignWorkflowTest extends TestCase
                 'description' => str_repeat('a', 1001),
             ])
             ->assertSessionHasErrors([
-                'name' => 'The name field is required.',
-                'description' => 'The description field must not be greater than 1000 characters.',
+                'name' => 'Il campo nome è obbligatorio.',
+                'description' => 'Il campo descrizione deve contenere al massimo 1000 caratteri.',
             ]);
 
         $this->assertDatabaseHas('campaigns', [
