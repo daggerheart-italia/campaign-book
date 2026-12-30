@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.1] - 2026-12-30
+
+- docs: document browser tests, new features and production setup (1aca5c9)
+- test(browser): pin Playwright to 1.61.1 to stop Pest from hanging (eba431b)
+- refactor: annotate model relations and clear all PHPStan errors (718290c)
+- feat(maps): shrink uploaded maps and convert them to WebP (aac9ab3)
+- feat: add account page, campaign removal and Italian messages (fdfe3c8)
+- fix: harden permissions, sync, drafts, map storage and deploy (8a00206)
+- chore(deps): update dependencies and add Larastan (eab2506)
+- chore(changelog): add entries for version 0.2.0 (a19eaa2)
+
 ## [0.2.0] - 2026-12-10
 
 - feat: implement prune sync events command and optimize throttling for authentication routes (73f0359)
